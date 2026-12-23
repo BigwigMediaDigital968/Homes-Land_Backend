@@ -4,6 +4,7 @@ const { PROPERTY_TYPES } = require("../constants/propertyTypes");
 const propertySchema = new mongoose.Schema({
   title: { type: String, required: true },
   slug: { type: String, unique: true }, // SEO-friendly URL
+  oldSlugs: { type: [String], default: [], index: true }, // previous URLs, redirected to slug
   description: { type: String, default: "" }, // optional
   metaTitle: { type: String, default: "" }, 
   metaDescription: { type: String, default: "" }, 

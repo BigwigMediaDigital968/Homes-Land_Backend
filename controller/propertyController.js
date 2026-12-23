@@ -1,5 +1,14 @@
 const Property = require("../models/Buy.model");
 
+const slugify = (text = "") =>
+  text
+    .toLowerCase()
+    .replace(/[^\w\s-]/g, "")
+    .trim()
+    .replace(/[\s_]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+
 exports.createProperty = async (req, res) => {
   try {
     const {
@@ -25,12 +34,18 @@ exports.createProperty = async (req, res) => {
     // Handle uploaded images from Cloudinary
     const images = req.files ? req.files.map((file) => file.path) : [];
 
-    // Generate slug from title
-    const slug = title
-      .toLowerCase()
-      .replace(/[^\w\s-]/g, "")
-      .trim()
-      .replace(/\s+/g, "-");
+    // Use the URL the admin entered, else generate it from the title
+    const slug = slugify(req.body.slug || title);
+    if (!slug) {
+      return res.status(400).json({ message: "URL slug is required" });
+    }
+    if (await Property.exists({ slug })) {
+      return res
+        .status(409)
+        .json({ message: `The URL "${slug}" is already used by another property` });
+    }
+    // A new property takes the URL over from any old redirect
+    await Property.updateMany({ oldSlugs: slug }, { $pull: { oldSlugs: slug } });
 
     // Convert numeric fields safely (empty string → null)
     const toNumberOrNull = (value) => {
@@ -106,7 +121,10 @@ exports.getProperties = async (req, res) => {
 // @access  Public
 exports.getPropertyBySlug = async (req, res) => {
   try {
-    const property = await Property.findOne({ slug: req.params.slug });
+    // Fall back to an old URL: the frontend redirects to property.slug
+    const property =
+      (await Property.findOne({ slug: req.params.slug })) ||
+      (await Property.findOne({ oldSlugs: req.params.slug }));
     if (!property) {
       return res.status(404).json({ message: "Property not found" });
     }
@@ -154,19 +172,31 @@ exports.updateProperty = async (req, res) => {
       images = [...images, ...newImages];
     }
 
-    // Generate slug if title updated
+    // The slug changes only when the admin edits it, never with the title.
+    // The previous slug is kept in oldSlugs so the old URL redirects.
     let slug = existing.slug;
-    if (req.body.title) {
-      slug = req.body.title
-        .toLowerCase()
-        .replace(/[^\w\s-]/g, "")
-        .trim()
-        .replace(/\s+/g, "-");
+    let oldSlugs = existing.oldSlugs || [];
+    const requestedSlug = req.body.slug ? slugify(req.body.slug) : "";
+    if (requestedSlug && requestedSlug !== existing.slug) {
+      if (await Property.exists({ slug: requestedSlug })) {
+        return res.status(409).json({
+          message: `The URL "${requestedSlug}" is already used by another property`,
+        });
+      }
+      await Property.updateMany(
+        { _id: { $ne: existing._id }, oldSlugs: requestedSlug },
+        { $pull: { oldSlugs: requestedSlug } }
+      );
+      oldSlugs = [...new Set([...oldSlugs, existing.slug])].filter(
+        (s) => s !== requestedSlug
+      );
+      slug = requestedSlug;
     }
 
     const updatedFields = {
       title: req.body.title ?? existing.title,
       slug,
+      oldSlugs,
       description: req.body.description ?? existing.description,
       metaTitle: req.body.metaTitle ?? existing.metaTitle,
       metaDescription: req.body.metaDescription ?? existing.metaDescription,
