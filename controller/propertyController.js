@@ -9,6 +9,13 @@ const slugify = (text = "") =>
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
 
+// Convert numeric fields safely (empty string → null, e.g. price "On request")
+const toNumberOrNull = (value) => {
+  if (value === "" || value === undefined || value === null) return null;
+  const num = Number(value);
+  return isNaN(num) ? null : num;
+};
+
 exports.createProperty = async (req, res) => {
   try {
     const {
@@ -46,13 +53,6 @@ exports.createProperty = async (req, res) => {
     }
     // A new property takes the URL over from any old redirect
     await Property.updateMany({ oldSlugs: slug }, { $pull: { oldSlugs: slug } });
-
-    // Convert numeric fields safely (empty string → null)
-    const toNumberOrNull = (value) => {
-      if (value === "" || value === undefined) return null;
-      const num = Number(value);
-      return isNaN(num) ? null : num;
-    };
 
     const property = new Property({
       title,
@@ -204,18 +204,20 @@ exports.updateProperty = async (req, res) => {
       type: req.body.type ?? existing.type,
       location: req.body.location ?? existing.location,
       price:
-        req.body.price !== undefined ? Number(req.body.price) : existing.price,
+        req.body.price !== undefined
+          ? toNumberOrNull(req.body.price)
+          : existing.price,
       bedrooms:
         req.body.bedrooms !== undefined
-          ? Number(req.body.bedrooms)
+          ? toNumberOrNull(req.body.bedrooms)
           : existing.bedrooms,
       bathrooms:
         req.body.bathrooms !== undefined
-          ? Number(req.body.bathrooms)
+          ? toNumberOrNull(req.body.bathrooms)
           : existing.bathrooms,
       areaSqft:
         req.body.areaSqft !== undefined
-          ? Number(req.body.areaSqft)
+          ? toNumberOrNull(req.body.areaSqft)
           : existing.areaSqft,
       highlights: req.body.highlights
         ? JSON.parse(req.body.highlights)
