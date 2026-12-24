@@ -26,6 +26,11 @@ const blogPostSchema = new mongoose.Schema({
     type: String,
     required: true,
   },
+  coverImageAlt: {
+    type: String,
+    default: "",
+    trim: true,
+  },
   tags: {
     type: [String],
     default: [],

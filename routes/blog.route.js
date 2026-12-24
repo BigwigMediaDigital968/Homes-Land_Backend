@@ -101,6 +101,7 @@ router.post("/add", requireAdmin, upload.single("coverImage"), async (req, res) 
 
       tags: tags?.split(",").map((tag) => tag.trim()),
       coverImage,
+      coverImageAlt: req.body.coverImageAlt || "",
       schemaMarkup, // stored as array
       faqs: parseFaqs(req.body.faqs),
 
@@ -162,6 +163,7 @@ router.put("/:slug", requireAdmin, upload.single("coverImage"), async (req, res)
       ...(tags && { tags: tags.split(",").map((tag) => tag.trim()) }),
       ...(schemaMarkup && { schemaMarkup }), // 🔥 store as-is
       ...(req.body.faqs !== undefined && { faqs: parseFaqs(req.body.faqs) }),
+      ...(req.body.coverImageAlt !== undefined && { coverImageAlt: req.body.coverImageAlt }),
 
       lastUpdated: new Date(),
     };
